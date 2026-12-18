@@ -353,8 +353,9 @@ public class SessionManager : MonoBehaviour
             {
                 entity_id = landmarkId,
                 entity_type = entityType,
-                emotion = "destination",
-                strength = 0f
+                emotion = "none",
+                strength = 0f,
+                landmark = true
             }
         });
     }

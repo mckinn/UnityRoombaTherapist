@@ -402,13 +402,13 @@ public class JourneyCalculator : MonoBehaviour
             return;
         }
 
-        float destinationDistance = movementConfig.ComputeDestinationDistance("destination", 0f);
+        float destinationDistance = movementConfig.ComputeDestinationDistance("none", 0f);
 
         activeJourneys[entityId] = new ActiveJourney
         {
             Entity = identity,
             EntityType = entityType,
-            Emotion = "destination",
+            Emotion = "none",
             Strength = 0f,
             DestinationDistance = destinationDistance,
             LastKnownPosition = position,

@@ -21,7 +21,7 @@ MonoBehaviour:
   entitySensitivityHighRange: 1
   padLowRange: -3
   padHighRange: 3
-  totalAllowedSeconds: 500
+  totalAllowedSeconds: 1000
   targetWordsForFiftyPercent: 150
   exitDirtThreshold01: 0.8
   freezeDirtScore: 1

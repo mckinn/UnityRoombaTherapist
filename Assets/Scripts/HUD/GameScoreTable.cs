@@ -235,7 +235,7 @@ public class GameScoreTable : MonoBehaviour
         float high = 0f;
         foreach (EntitySensitivity sensitivity in SessionManager.Instance.EntitySensitivities)
         {
-            if (string.IsNullOrEmpty(sensitivity.emotion) || sensitivity.emotion == "none" || sensitivity.emotion == "ambivalence" || sensitivity.emotion == "destination")
+            if (string.IsNullOrEmpty(sensitivity.emotion) || sensitivity.emotion == "none" || sensitivity.emotion == "ambivalence" )
             {
                 continue;
             }

@@ -111,6 +111,7 @@ public class EmotionState
     // fields, but they were never added here.
     public bool journey_started;
     public float? journey_distance;
+    public bool? landmark;
 }
 
 [System.Serializable]

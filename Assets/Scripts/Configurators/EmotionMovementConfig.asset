@@ -28,7 +28,7 @@ MonoBehaviour:
   - emotion: ambivalence
     L: 2
     H: 2
-  - emotion: destination
+  - emotion: none
     L: 0
     H: 0
   epsilonSafetyFactor: 0.5

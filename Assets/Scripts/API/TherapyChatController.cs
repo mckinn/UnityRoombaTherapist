@@ -167,8 +167,7 @@ public class TherapyChatController : MonoBehaviour
         { "curiosity", Color.yellow },
         { "joy", Color.green },
         { "disgust", Color.purple},
-        { "none", Color.white },
-        { "destination", Color.black }
+        { "none", Color.white }
     };
 
     public Dictionary<string, EntitySensitivity> SnapshotSensitivities()
