@@ -326,6 +326,17 @@
 !/[Aa]ssets/Settings.meta
 !/[Aa]ssets/Settings/**
 
+# Glade level (Blender-made assets + Editor tooling), added 2026-12-22.
+# Whole folders tracked - no per-file list needed.
+!/[Aa]ssets/Editor/
+!/[Aa]ssets/Editor.meta
+!/[Aa]ssets/Models/Glade/
+!/[Aa]ssets/Models/Glade.meta
+!/[Aa]ssets/Materials/Glade/
+!/[Aa]ssets/Materials/Glade.meta
+!/[Aa]ssets/Prefabs/Glade/
+!/[Aa]ssets/Prefabs/Glade.meta
+
 # --- END customization ---
 
 # By default unity supports Blender asset imports, *.blend1 blender files do not need to be committed to version control.

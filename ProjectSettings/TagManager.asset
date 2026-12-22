@@ -15,6 +15,13 @@ TagManager:
   - egressDoor
   - door
   - exit
+  - bench
+  - chest
+  - jar
+  - rock
+  - signpost
+  - tree
+  - fence
   layers:
   - Default
   - TransparentFX
