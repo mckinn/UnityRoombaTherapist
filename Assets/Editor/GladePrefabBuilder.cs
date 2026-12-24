@@ -186,12 +186,19 @@ public static class GladePrefabBuilder
                 radius = Mathf.Max(radius, new Vector2(v.x, v.z).magnitude);
             }
         }
+        // The capsule's rounded bottom cap is sunk BELOW the floor (bottom at -radius),
+        // so everything above the floor is a straight, full-radius vertical wall.
+        // With the cap at floor level (the first version), the 0.11 m Roomba met the
+        // narrower curved cap: the trunk's effective radius was much smaller, and the
+        // curve acted as an inverted ramp pushing the Roomba down into the floor -
+        // it could wedge between trunks and fall through (found by Steve, 2026-12-23).
         CapsuleCollider c = root.AddComponent<CapsuleCollider>();
         c.direction = 1; // Y axis
         c.radius = radius;
-        c.height = Mathf.Max(TrunkColliderHeight, 2f * radius);
-        c.center = new Vector3(0f, c.height / 2f, 0f);
-        return $"trunk capsule r {radius:F3} m";
+        float top = Mathf.Max(TrunkColliderHeight, 2f * radius);
+        c.height = top + radius;                       // spans y = -radius .. top
+        c.center = new Vector3(0f, (top - radius) / 2f, 0f);
+        return $"trunk capsule r {radius:F3} m (cap sunk below floor)";
     }
 
     private static string AddLegs(GameObject root, List<Vector3> verts, Bounds bounds, float clearance)

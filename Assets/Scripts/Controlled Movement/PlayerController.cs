@@ -13,7 +13,11 @@ using UnityEngine.InputSystem;
 /// methods competing for the same frame.
 ///
 /// Orientation is a side effect of movement, not a control input: whenever the
-/// Roomba moves, it snaps instantly to face the direction it's moving in.
+/// Roomba moves, its body rotates to face the direction it's moving in. Since
+/// 2026-12-23 that rotation is gradual - at most maxRotationRate degrees per
+/// second - rather than an instant snap, while the movement itself still goes
+/// in the new direction immediately (paths, arrival and stuck timing unchanged).
+/// Face() rotates in place without moving (chase-camera tank driving).
 ///
 /// Jump() is a separate, decoupled vertical impulse. It's callable by player
 /// input (spacebar) or by other logic (e.g. a collision-triggered "jump for
@@ -41,6 +45,9 @@ public class PlayerController : MonoBehaviour
 
     [Tooltip("Supplies the CoverageGrid this planner operates on.")]
     [SerializeField] private ArenaCoverageController arenaCoverageController;
+
+    [Tooltip("Maximum body rotation speed, degrees per second. Move() and Face() rotate the Roomba toward the wanted direction at no more than this rate instead of snapping; movement itself still goes in the new direction immediately. A quick 180 at 360 deg/s takes half a second; very high values approach the old instant snap.")]
+    [SerializeField] private float maxRotationRate = 360f;
 
     private Rigidbody rb;
 
@@ -83,12 +90,38 @@ public class PlayerController : MonoBehaviour
         Vector3 movement = direction * effectiveSpeed * Time.fixedDeltaTime;
         rb.MovePosition(rb.position + movement);
 
-        rb.MoveRotation(Quaternion.LookRotation(direction, Vector3.up));
+        RotateToward(direction);
         
         // trying to get journeys to mark cells as traversed.
         CoverageGrid grid = arenaCoverageController.Grid;
         Vector2Int currentCell = grid.WorldToCell(transform.position);
         grid.MarkVisited(currentCell);
+    }
+
+    /// <summary>
+    /// Rotates in place toward a world-space direction (X/Z plane), without
+    /// moving - at most maxRotationRate degrees per second, like Move(). Used
+    /// by JourneyCalculator for chase-camera tank driving (Left/Right/Down
+    /// rotate the Roomba on the spot). Added 2026-12-23.
+    /// </summary>
+    public void Face(Vector3 direction)
+    {
+        direction.y = 0f;
+        if (direction.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        RotateToward(direction.normalized);
+    }
+
+    /// <summary>
+    /// The single place body rotation happens: steps the Rigidbody's facing
+    /// toward the wanted direction by no more than maxRotationRate this tick.
+    /// </summary>
+    private void RotateToward(Vector3 direction)
+    {
+        Quaternion wanted = Quaternion.LookRotation(direction, Vector3.up);
+        rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, wanted, maxRotationRate * Time.fixedDeltaTime));
     }
 
     /// <summary>

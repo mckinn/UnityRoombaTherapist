@@ -68,6 +68,14 @@ public class JourneyCalculator : MonoBehaviour
     [Tooltip("Whether Arrow Key navigation is allowed at all.")]
     [SerializeField] private bool wasdAllowed = true;
 
+    [Tooltip("Chase-camera tank driving: how fast Left/Right (and a Down turn-around) rotate the drive heading, degrees per second. The body follows at up to PlayerController's maxRotationRate.")]
+    [SerializeField] private float keyboardRotationRate = 120f;
+
+    // Chase-camera tank driving state (see ReadKeyboard).
+    private float? tankDriveYaw;
+    private float pendingTurnaroundDegrees;
+    private bool previousDownPressed;
+
     [Tooltip("Minimum seconds between blend-diagnostic log lines (see ComputeBlendedJourneyDirection) - throttled since it would otherwise log every FixedUpdate tick while 2+ journeys are simultaneously active.")]
     [SerializeField] private float blendDiagnosticLogIntervalSeconds = 0.5f;
 
@@ -484,8 +492,7 @@ public class JourneyCalculator : MonoBehaviour
             // Movement_Concurrency_Plan.md section 4 item 4 - so Clean/Map
             // is now the only thing that can claim a stable-expression
             // frame the player isn't driving.
-            Vector3 keyboardOverride = ReadKeyboardDirection();
-            bool playerIsDriving = keyboardOverride.sqrMagnitude > 0f;
+            bool playerIsDriving = ReadKeyboard(out Vector3 keyboardMove, out Vector3? keyboardFace);
 
             if (playerIsDriving)
             {
@@ -495,7 +502,7 @@ public class JourneyCalculator : MonoBehaviour
                 // Implementation_Plan.md), it doesn't hand off to autonomy.
                 if (!isFrozen)
                 {
-                    playerController.Move(keyboardOverride, closingSpeed);
+                    DriveByKeyboard(keyboardMove, keyboardFace, closingSpeed);
                 }
             }
             else if (!isPaused && !isFrozen)
@@ -528,8 +535,7 @@ public class JourneyCalculator : MonoBehaviour
         // guarantee this class exists to enforce.
         if (allowManualNudgeDuringJourney || blendedDirection == Vector3.zero)
         {
-            Vector3 keyboardInput = ReadKeyboardDirection();
-            if (keyboardInput.sqrMagnitude > 0f)
+            if (ReadKeyboard(out Vector3 keyboardInput, out Vector3? keyboardInputFace))
             {
                 // Arousal-driven too, at the same rate a Journey would use
                 // right now - the Roomba's overall responsiveness is a
@@ -539,7 +545,7 @@ public class JourneyCalculator : MonoBehaviour
                 // fall through to DriveCleanMap below when it's suppressed.
                 if (!isFrozen)
                 {
-                    playerController.Move(keyboardInput, closingSpeed);
+                    DriveByKeyboard(keyboardInput, keyboardInputFace, closingSpeed);
                 }
             }
             else if (blendedDirection == Vector3.zero && !isPaused && !isFrozen)
@@ -803,30 +809,99 @@ public class JourneyCalculator : MonoBehaviour
     }
 
     /// <summary>
-    /// Reads the four arrow keys as a planar direction. Returns
-    /// Vector3.zero unconditionally while a UI text field (e.g. the
-    /// therapist chat input) has keyboard focus - added 2026-09-18
-    /// (Pause_Redesign_Implementation_Plan.md section 5.6) because Unity's
-    /// new Input System reads raw keyboard state regardless of UI focus, so
-    /// arrow keys typed into the chat box were otherwise leaking through as
-    /// movement input. Unlike PlayerController's analogous Jump suppression,
-    /// there's no toggle here to restore the old behavior - arrow-key input
-    /// while typing has no legitimate use, so the check is unconditional.
+    /// Reads the arrow keys. Returns true while the player is driving: any arrow
+    /// held, or a chase-mode turn-around still in progress - so manual driving
+    /// keeps the frame (Clean/Map doesn't take over) even while rotating on the
+    /// spot with nothing to move. Returns false, and no input, while a UI text
+    /// field (e.g. the therapist chat input) has keyboard focus - added
+    /// 2026-09-18 (Pause_Redesign_Implementation_Plan.md section 5.6) because
+    /// Unity's new Input System reads raw keyboard state regardless of UI focus.
+    ///
+    /// Two key mappings (2026-12-23, for the Glade's chase camera):
+    ///   Overview camera - world-fixed, as before: Up = +Z, Right = +X, and so
+    ///     on; `move` is that world direction and the motor turns to face it.
+    ///   Chase camera (RoombaChaseCamera.IsChasing) - tank controls, so Up always
+    ///     means 'forward, the way the red dot faces': Up drives forward along the
+    ///     drive heading; Left/Right rotate it smoothly (keyboardRotationRate);
+    ///     a Down press starts a smooth 180-degree turn-around (no driving until
+    ///     it's done). `face` is the drive heading, for rotating in place when
+    ///     there's nothing to move. While no key is held the drive heading is
+    ///     dropped, so the next keypress starts from the Roomba's real facing -
+    ///     including after a Journey or Clean/Map has turned it.
+    /// Called from FixedUpdate, so the Down press is detected by comparing with
+    /// the previous tick (wasPressedThisFrame is unreliable in FixedUpdate).
     /// </summary>
-    private Vector3 ReadKeyboardDirection()
+    private bool ReadKeyboard(out Vector3 move, out Vector3? face)
     {
-        Vector3 moveInput = Vector3.zero;
+        move = Vector3.zero;
+        face = null;
 
-        if (InputFocusUtility.IsTextFieldFocused() || !wasdAllowed)
+        if (InputFocusUtility.IsTextFieldFocused() || !wasdAllowed || Keyboard.current == null)
         {
-            return moveInput;
+            ResetTankDriving();
+            return false;
         }
 
-        if (Keyboard.current.upArrowKey.isPressed) moveInput.z += 1f;
-        if (Keyboard.current.downArrowKey.isPressed) moveInput.z -= 1f;
-        if (Keyboard.current.leftArrowKey.isPressed) moveInput.x -= 1f;
-        if (Keyboard.current.rightArrowKey.isPressed) moveInput.x += 1f;
+        Keyboard kb = Keyboard.current;
+        bool up = kb.upArrowKey.isPressed, down = kb.downArrowKey.isPressed;
+        bool left = kb.leftArrowKey.isPressed, right = kb.rightArrowKey.isPressed;
 
-        return moveInput;
+        if (!RoombaChaseCamera.IsChasing)
+        {
+            ResetTankDriving();
+            previousDownPressed = down;
+            Vector3 moveInput = Vector3.zero;
+            if (up) moveInput.z += 1f;
+            if (down) moveInput.z -= 1f;
+            if (left) moveInput.x -= 1f;
+            if (right) moveInput.x += 1f;
+            move = moveInput;
+            return moveInput.sqrMagnitude > 0f;
+        }
+
+        bool downPressedNow = down && !previousDownPressed;
+        previousDownPressed = down;
+        if (!(up || down || left || right) && pendingTurnaroundDegrees <= 0f)
+        {
+            tankDriveYaw = null; // next keypress starts from the real facing
+            return false;
+        }
+
+        if (tankDriveYaw == null) tankDriveYaw = playerController.transform.eulerAngles.y;
+        float step = keyboardRotationRate * Time.fixedDeltaTime;
+        if (downPressedNow) pendingTurnaroundDegrees += 180f;
+
+        if (pendingTurnaroundDegrees > 0f)
+        {
+            float turn = Mathf.Min(step, pendingTurnaroundDegrees);
+            tankDriveYaw += turn;
+            pendingTurnaroundDegrees -= turn;
+        }
+        else
+        {
+            if (right) tankDriveYaw += step;
+            if (left) tankDriveYaw -= step;
+        }
+
+        Vector3 heading = Quaternion.Euler(0f, tankDriveYaw.Value, 0f) * Vector3.forward;
+        face = heading;
+        if (up && pendingTurnaroundDegrees <= 0f) move = heading;
+        return true;
+    }
+
+    private void ResetTankDriving()
+    {
+        tankDriveYaw = null;
+        pendingTurnaroundDegrees = 0f;
+    }
+
+    /// <summary>
+    /// Applies one tick of manual driving from ReadKeyboard: moves (the motor
+    /// rotates as it moves) or, with nothing to move, rotates in place.
+    /// </summary>
+    private void DriveByKeyboard(Vector3 move, Vector3? face, float speed)
+    {
+        if (move != Vector3.zero) playerController.Move(move, speed);
+        else if (face.HasValue) playerController.Face(face.Value);
     }
 }
